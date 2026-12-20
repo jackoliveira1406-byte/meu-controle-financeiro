@@ -124,7 +124,7 @@ try {
    </form>
   </section>
   <section class="panel">
-   <div class="topline"><h2>Relatórios e lançamentos</h2><div class="actions"><div><label for="monthFilter">Mês do relatório</label><input id="monthFilter" type="month" value="2026-11"></div><button id="refreshBtn" type="button" class="secondary">Atualizar</button><button id="csvBtn" type="button" class="secondary">Exportar CSV</button></div></div>
+   <div class="topline"><h2>Relatórios e lançamentos</h2><div class="actions"><div><label for="monthFilter">Mês do relatório</label><input id="monthFilter" type="month"></div><button id="refreshBtn" type="button" class="secondary">Atualizar</button><button id="csvBtn" type="button" class="secondary">Exportar CSV</button></div></div>
    <div class="analytics-grid">
     <div class="analytics-chart">
      <div class="chart-toolbar">
@@ -285,6 +285,17 @@ try {
  async function logout(){
   try{if(session&&session.access_token)await api('/auth/v1/logout',{method:'POST',token:session.access_token});}catch(e){}
   clearSession();setLoggedUI(false);msg('authMessage','Você saiu do aplicativo.','success');
+ }
+ function currentMonthValue(){
+  const now=new Date();
+  return now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
+ }
+ function pastMonthLabel(dateValue){
+  const selectedMonth=String(dateValue||'').slice(0,7);
+  const currentMonth=currentMonthValue();
+  if(!/^\d{4}-\d{2}$/.test(selectedMonth)||selectedMonth>=currentMonth)return '';
+  const parts=selectedMonth.split('-');
+  return new Date(Number(parts[0]),Number(parts[1])-1,1).toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
  }
  function monthRange(value){
   if(!value)return null;
@@ -736,6 +747,15 @@ try {
   }
   const classification=sub==='na'?'':sub;
   const record={data:$('data').value,data_pagamento:cardPurchase?(paymentMonth?paymentMonth+'-10':(editingOriginal&&editingOriginal.data_pagamento||null)):null,descricao:$('descricao').value.trim(),valor:Number($('valor').value),parcela:$('parcela').value.trim(),metodo:$('metodo').value.trim(),categoria:$('categoria').value.trim(),saida:type==='saida'?(classification||'Saída'):null,entrada:type==='entrada'?(classification||'Entrada'):null,status:$('status').value};
+  const previousMonth=pastMonthLabel(record.data);
+  if(previousMonth){
+   const message='Atenção: a data deste lançamento está em um mês passado ('+previousMonth+'). Deseja continuar e salvar? Clique em “Cancelar” para voltar e editar a data.';
+   if(!window.confirm(message)){
+    msg('formMessage','Salvamento cancelado. Confira ou altere a data do lançamento.','muted');
+    $('data').focus();
+    return;
+   }
+  }
   if(id&&editingOriginal){
    const installment=parseInstallment(editingOriginal.parcela);
    if(installment&&installment.current<installment.total){
@@ -788,6 +808,9 @@ try {
   const blob=new Blob(['\ufeff'+lines.join('\n')],{type:'text/csv;charset=utf-8;'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='lancamentos_'+$('monthFilter').value+'.csv';a.click();URL.revokeObjectURL(url);
  }
  async function init(){
+  const currentMonth=currentMonthValue();
+  $('monthFilter').value=currentMonth;
+  $('annualYear').value=currentMonth.slice(0,4);
   if(!API||!cfg.SUPABASE_ANON_KEY){msg('authMessage','Configuração do Supabase não encontrada. Confira o config.js.','error');return;}
   try{
    msg('authMessage','Verificando conexão com o Supabase...','muted');
