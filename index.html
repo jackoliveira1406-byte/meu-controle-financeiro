@@ -71,7 +71,7 @@ button:disabled{opacity:.55;cursor:wait}
 @media(max-width:760px){.analytics-grid{grid-template-columns:1fr}}
 @media(max-width:760px){.cards{grid-template-columns:1fr}.formgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.wrap{margin:12px auto}header{padding:15px 16px}.filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:460px){.formgrid{grid-template-columns:1fr}.metric{font-size:21px}.chart{gap:4px;padding:12px 0}.chart-col{min-width:0}.bar-track{width:34px}.bar-value{font-size:9px}.bar-label{font-size:10px}.filters{grid-template-columns:1fr}.bulk-toolbar{align-items:stretch}.bulk-toolbar .actions{width:100%}.bulk-toolbar .actions select,.bulk-toolbar .actions button{flex:1}}
-</style>
+.choice-wrap{position:relative;width:100%}.choice-wrap input{padding-right:46px}.choice-toggle{position:absolute;right:3px;top:3px;min-height:36px;width:38px;padding:4px;background:#e8f1eb;color:var(--green);font-size:18px}.choice-options{position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:80;max-height:210px;overflow-y:auto;overscroll-behavior:contain;background:#fff;border:1px solid #cbd7cf;border-radius:9px;box-shadow:0 8px 22px #173b2926;padding:5px}.choice-option{display:block;width:100%;min-height:36px;padding:8px 10px;text-align:left;background:#fff;color:var(--ink);font-weight:500;border-radius:6px}.choice-option:hover,.choice-option:focus{background:#e8f1eb;color:var(--green)}.choice-empty{padding:9px 10px;color:var(--muted);font-size:13px}</style>
 <script>
 /* Remove versões antigas do service worker/cache para evitar servir JavaScript desatualizado. */
 try {
@@ -113,8 +113,8 @@ try {
      <div><label for="descricao">Descrição *</label><input id="descricao" maxlength="200" required></div>
      <div><label for="valor">Valor (R$) *</label><input id="valor" type="number" min="0.01" step="0.01" required></div>
      <div><label for="tipo">Tipo *</label><select id="tipo" required><option value="">Selecione</option><option value="saida">Saída</option><option value="entrada">Entrada</option></select></div>
-     <div><label for="categoria">Categoria *</label><input id="categoria" list="categorias" required><datalist id="categorias"><option>Alimentação</option><option>Casa</option><option>Vestuário</option><option>Entretenimento</option><option>Educação</option><option>Ferramentas</option><option>Investimento</option><option>Outros</option></datalist></div>
-     <div><label for="metodo">Método *</label><input id="metodo" list="metodos" required><datalist id="metodos"><option>Santander</option><option>Nomad</option><option>XP</option><option>Bradesco</option><option>Inter</option><option>Mercado Pago</option><option>Espécie</option><option>C6</option><option>Porto</option></datalist></div>
+     <div><label for="categoria">Categoria *</label><div class="choice-wrap"><input id="categoria" autocomplete="off" aria-haspopup="listbox" aria-expanded="false" aria-controls="categoriaOptions" required><button type="button" class="choice-toggle" aria-label="Mostrar todas as categorias">▾</button><div id="categoriaOptions" class="choice-options hidden" role="listbox"></div></div></div>
+     <div><label for="metodo">Método *</label><div class="choice-wrap"><input id="metodo" autocomplete="off" aria-haspopup="listbox" aria-expanded="false" aria-controls="metodoOptions" required><button type="button" class="choice-toggle" aria-label="Mostrar todos os métodos">▾</button><div id="metodoOptions" class="choice-options hidden" role="listbox"></div></div></div>
      <div id="paymentMonthWrap" class="hidden"><label for="paymentMonth">Mês de pagamento da fatura *</label><input id="paymentMonth" type="month"><small class="muted">O vencimento será registrado no dia 10 do mês escolhido. Para compras no melhor dia (30), normalmente selecione o mês seguinte.</small></div>
      <div><label for="parcela">Parcela *</label><input id="parcela" value="Única" placeholder="Ex.: 1/3 ou Única" required><small class="muted">Informe a parcela ou digite “Única” quando não houver parcelamento.</small></div>
      <div><label for="status">Status *</label><select id="status" required><option value="" selected>Selecione...</option><option>Pago</option><option>Pendente</option><option>Atrasado</option></select></div>
@@ -807,6 +807,60 @@ try {
   currentRows.forEach(function(r){const vals=[r.data,r.data_pagamento||'',r.descricao,r.entrada?'Entrada':'Saída',r.valor,r.categoria||'',r.metodo||'',r.status||'',r.parcela||''];lines.push(vals.map(function(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"';}).join(';'));});
   const blob=new Blob(['\ufeff'+lines.join('\n')],{type:'text/csv;charset=utf-8;'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='lancamentos_'+$('monthFilter').value+'.csv';a.click();URL.revokeObjectURL(url);
  }
+ function setupChoiceDropdown(inputId,listId,options){
+  const input=$(inputId),list=$(listId),wrapper=input.parentElement;
+  const toggle=wrapper.querySelector('.choice-toggle');
+  function close(){
+   list.classList.add('hidden');
+   input.setAttribute('aria-expanded','false');
+  }
+  function render(){
+   const query=normalizedText(input.value);
+   const matches=options.filter(function(option){return !query||normalizedText(option).includes(query);});
+   list.innerHTML='';
+   if(!matches.length){
+    const empty=document.createElement('div');
+    empty.className='choice-empty';
+    empty.textContent='Nenhuma opção encontrada. Você pode digitar um novo valor.';
+    list.appendChild(empty);
+   }else{
+    matches.forEach(function(option){
+     const item=document.createElement('button');
+     item.type='button';
+     item.className='choice-option';
+     item.setAttribute('role','option');
+     item.textContent=option;
+     item.addEventListener('click',function(){
+      input.value=option;
+      close();
+      if(inputId==='metodo')updatePaymentMonthField();
+     });
+     list.appendChild(item);
+    });
+   }
+   list.classList.remove('hidden');
+   input.setAttribute('aria-expanded','true');
+  }
+  input.addEventListener('focus',render);
+  input.addEventListener('click',render);
+  input.addEventListener('input',render);
+  input.addEventListener('keydown',function(event){
+   if(event.key==='Escape'){close();input.blur();}
+   if(event.key==='ArrowDown'&&!list.classList.contains('hidden')){
+    const first=list.querySelector('.choice-option');
+    if(first){event.preventDefault();first.focus();}
+   }
+  });
+  toggle.addEventListener('click',function(){
+   if(list.classList.contains('hidden')){input.focus();render();}
+   else close();
+  });
+  document.addEventListener('click',function(event){
+   if(!wrapper.contains(event.target))close();
+  });
+ }
+ const categoryOptions=['Alimentação','Aluguel','Carros e Motos','Casa','Combustível','Doação','Educação','Emily','Emprestimos','Entretenimento','Extra','Ferramentas','Financiamento','Gui','Irene','Investimento','Jaque','Locomoção','Márcia','Outros','Presentes','Salário','Saúde','Taxas','Vestuário','Vet','Voyage'];
+ const methodOptions=['Amex','Bradesco','C6','Conta','Espécie','Inter','Mercado Pago','Nomad','Porto','Santander','XP'];
  async function init(){
   const currentMonth=currentMonthValue();
   $('monthFilter').value=currentMonth;
@@ -820,6 +874,8 @@ try {
    else{msg('authMessage','Conexão pronta. Entre com seu e-mail e senha.','success');}
   }catch(error){msg('authMessage','Não foi possível conectar ao Supabase: '+error.message,'error');}
  }
+ setupChoiceDropdown('categoria','categoriaOptions',categoryOptions);
+ setupChoiceDropdown('metodo','metodoOptions',methodOptions);
  $('loginBtn').addEventListener('click',login);
  $('testConnectionBtn').addEventListener('click',testConnection);
  $('logoutBtn').addEventListener('click',logout);
